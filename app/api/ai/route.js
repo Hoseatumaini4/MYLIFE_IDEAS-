@@ -3,7 +3,7 @@ export const maxDuration = 60;
 
 export async function POST(req) {
   const token = (req.headers.get('authorization') || '').replace('Bearer ', '');
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co', process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-key');
   const { data: { user } } = await sb.auth.getUser(token);
   if (!user) return Response.json({ error: 'Please sign in again.' }, { status: 401 });
 
