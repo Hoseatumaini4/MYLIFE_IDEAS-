@@ -4,12 +4,27 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { sb } from '../lib/supabase';
 import { db, saveEntry, sync, ai, processPending } from '../lib/db';
 
+let setStatus = () => {};
+let running = false;
 async function kick() {
   const uid = localStorage.getItem('uid');
-  if (!uid || !navigator.onLine) return;
-  await processPending();
-  await sync(uid);
+  if (!uid || running) return;
+  if (!navigator.onLine) { setStatus({ state: 'offline' }); return; }
+  running = true; setStatus((s) => ({ ...s, state: 'syncing' }));
+  try {
+    await processPending();
+    const r = await sync(uid);
+    setStatus(r.ok ? { state: 'ok', at: new Date() } : { state: 'error', msg: r.error });
+  } finally { running = false; }
 }
+
+const dk = (d) => new Date(d).toLocaleDateString('en-CA');
+function dayLabel(k) {
+  if (k === dk(Date.now())) return 'Today';
+  if (k === dk(Date.now() - 864e5)) return 'Yesterday';
+  return new Date(k + 'T00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+const hhmm = (d) => new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 export default function Home() {
   const [user, setUser] = useState(null);
@@ -21,11 +36,15 @@ export default function Home() {
   const [lang, setLang] = useState('en');
   const [rec, setRec] = useState(false);
   const [busy, setBusy] = useState('');
-  const [online, setOnline] = useState(true);
+  const [status, setSt] = useState({ state: 'idle' });
+  const [filter, setFilter] = useState('all');
+  const [q, setQ] = useState('');
   const mr = useRef(null);
-  const entries = useLiveQuery(() => db.entries.orderBy('created_at').reverse().filter((e) => !e.deleted).toArray(), []) || [];
+  const all = useLiveQuery(() => db.entries.orderBy('created_at').reverse().filter((e) => !e.deleted).toArray(), []) || [];
+  const online = status.state !== 'offline';
 
   useEffect(() => {
+    setStatus = setSt;
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
     const cached = localStorage.getItem('uid');
     sb.auth.getSession().then(({ data }) => {
@@ -36,13 +55,11 @@ export default function Home() {
       if (ses?.user) { localStorage.setItem('uid', ses.user.id); setUser(ses.user); }
       if (ev === 'SIGNED_OUT') { localStorage.removeItem('uid'); setUser(null); }
     });
-    const on = () => { setOnline(true); kick(); }, off = () => setOnline(false);
-    setOnline(navigator.onLine);
+    const on = () => kick(), off = () => setSt({ state: 'offline' });
     window.addEventListener('online', on); window.addEventListener('offline', off);
     const t = setInterval(kick, 60000);
     return () => { s.subscription.unsubscribe(); clearInterval(t); window.removeEventListener('online', on); window.removeEventListener('offline', off); };
   }, []);
-
   useEffect(() => { if (user?.id) kick(); }, [user?.id]);
 
   async function auth(up) {
@@ -52,16 +69,15 @@ export default function Home() {
     if (error) return setMsg(error.message);
     if (up && !data.session) setMsg('Check your email to confirm, then sign in.');
   }
-
   async function add() {
     if (!text.trim()) return;
     await saveEntry({ body: text.trim(), lang });
     setText(''); kick();
   }
-
   async function toggleRec() {
     if (rec) { mr.current.stop(); return; }
-    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    let s;
+    try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return alert('Microphone access is blocked. Allow it in your browser settings.'); }
     const chunks = [];
     const m = new MediaRecorder(s); mr.current = m;
     m.ondataavailable = (e) => chunks.push(e.data);
@@ -74,7 +90,6 @@ export default function Home() {
     };
     m.start(); setRec(true);
   }
-
   async function develop(e) {
     setBusy(e.id);
     try {
@@ -84,12 +99,11 @@ export default function Home() {
     } catch (x) { alert(x.message); }
     setBusy('');
   }
-
   async function analyze() {
     setBusy('report');
     try {
       const since = Date.now() - 30 * 864e5;
-      const notes = entries.filter((e) => e.kind !== 'report' && !e.pending && new Date(e.created_at) > since)
+      const notes = all.filter((e) => e.kind !== 'report' && !e.pending && new Date(e.created_at) > since)
         .map((e) => `[${e.created_at.slice(0, 16)}] ${e.body}`).join('\n\n');
       if (!notes) throw new Error('No entries in the last 30 days.');
       const t = await ai({ action: 'analyze', lang, text: notes });
@@ -98,70 +112,107 @@ export default function Home() {
     } catch (x) { alert(x.message); }
     setBusy('');
   }
-
   async function edit(e) {
     const t = prompt('Edit entry', e.body);
     if (t !== null && t !== e.body) { await saveEntry({ ...e, body: t }); kick(); }
   }
-
   async function exportAll() {
-    const all = await db.entries.toArray();
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' }));
-    a.download = 'journal-' + new Date().toISOString().slice(0, 10) + '.json';
-    a.click();
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(await db.entries.toArray(), null, 2)], { type: 'application/json' }));
+    a.download = 'mylifeseen-' + dk(Date.now()) + '.json'; a.click();
   }
 
-  if (!ready) return <main />;
+  if (!ready) return null;
   if (!user) return (
-    <main>
-      <h1>Idea Journal</h1>
-      <p>Sign in to write, speak and keep your ideas safe.</p>
-      <p><input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} /></p>
-      <p><input type="password" placeholder="Password (8+ characters)" value={pw} onChange={(e) => setPw(e.target.value)} /></p>
-      <div className="bar"><button className="go" onClick={() => auth(false)}>Sign in</button><button onClick={() => auth(true)}>Create account</button></div>
-      <p className="off">{msg}</p>
-    </main>
+    <div className="auth">
+      <h1 className="brand">MyLifeSeen<small>Ideas, stories and lessons, kept safe and organized.</small></h1>
+      <div className="card" style={{ marginTop: 18 }}>
+        <p><input type="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} /></p>
+        <p><input type="password" placeholder="Password (8 or more characters)" aria-label="Password" value={pw} onChange={(e) => setPw(e.target.value)} /></p>
+        <div className="row"><button className="primary" onClick={() => auth(false)}>Sign in</button><button onClick={() => auth(true)}>Create account</button></div>
+        {msg && <p className="warn">{msg}</p>}
+      </div>
+    </div>
   );
 
+  const notes = all.filter((e) => e.kind !== 'report');
+  const days = new Set(notes.map((e) => dk(e.created_at)));
+  let streak = 0, d = new Date();
+  if (!days.has(dk(d))) d = new Date(Date.now() - 864e5);
+  while (days.has(dk(d))) { streak++; d = new Date(d.getTime() - 864e5); }
+  const week = notes.filter((e) => Date.now() - new Date(e.created_at) < 7 * 864e5).length;
+  const shown = all.filter((e) => (filter === 'all' || (filter === 'report') === (e.kind === 'report')) && (!q || e.body.toLowerCase().includes(q.toLowerCase())));
+  const groups = [];
+  shown.forEach((e) => { const k = dk(e.created_at); (groups.find((g) => g.k === k) || (groups.push({ k, items: [] }), groups[groups.length - 1])).items.push(e); });
+  const label = { ok: status.at ? 'Synced ' + hhmm(status.at) : 'Synced', syncing: 'Syncing…', offline: 'Offline, saved on this device', error: 'Sync problem', idle: 'Ready' }[status.state];
+
   return (
-    <main>
-      <div className="top">
-        <h1>Idea Journal</h1>
-        <div className="bar">
-          <span className={online ? 'meta' : 'meta off'}>{online ? 'Online' : 'Offline: saving on this device'}</span>
-          <button onClick={exportAll}>Export</button>
-          <button onClick={() => sb.auth.signOut()}>Sign out</button>
+    <>
+      <header className="bar"><div className="in">
+        <h1 className="brand">MyLifeSeen<small>Ideas, stories and lessons</small></h1>
+        <div className="row">
+          <span className={'chip ' + status.state} role="status"><i className="dot" />{label}</span>
+          <button className="link" onClick={exportAll}>Export</button>
+          <button className="link" onClick={() => sb.auth.signOut()}>Sign out</button>
         </div>
-      </div>
-      <textarea placeholder="Write an idea, story, experience or lesson…" value={text} onChange={(e) => setText(e.target.value)} />
-      <div className="bar" style={{ marginTop: 8 }}>
-        <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Language">
-          <option value="en">English</option><option value="sw">Kiswahili</option>
-        </select>
-        <button className="go" onClick={add}>Save entry</button>
-        <button className={rec ? 'rec' : ''} onClick={toggleRec}>{rec ? 'Stop recording' : 'Speak'}</button>
-        <button onClick={analyze} disabled={!online || busy === 'report'}>{busy === 'report' ? 'Analyzing…' : 'Analyze last 30 days'}</button>
-      </div>
-      {entries.length === 0 && <p className="meta">No entries yet. Write or speak your first idea.</p>}
-      {entries.map((e) => (
-        <div className="entry" key={e.id}>
-          <div className="meta">
-            <span>{new Date(e.created_at).toLocaleString()}</span>
-            <span>{e.lang === 'sw' ? 'Kiswahili' : 'English'}</span>
-            {e.kind === 'report' && <span>AI report</span>}
-            {e.pending ? <span className="off">Waiting to transcribe</span> : null}
-            {e.dirty ? <span className="off">Not synced yet</span> : null}
-          </div>
-          <div className={'body' + (e.kind === 'report' ? ' report' : '')}>{e.body || '…'}</div>
-          {(e.ai || []).map((a, i) => <div className="ai" key={i}><div className="meta">AI notes, {new Date(a.at).toLocaleString()}</div>{a.text}</div>)}
-          <div className="bar">
-            {e.kind !== 'report' && !e.pending && <button onClick={() => develop(e)} disabled={!online || busy === e.id}>{busy === e.id ? 'Working…' : 'Develop this'}</button>}
-            {!e.pending && <button onClick={() => edit(e)}>Edit</button>}
-            <button onClick={() => confirm('Delete this entry?') && saveEntry({ ...e, deleted: true }).then(kick)}>Delete</button>
+      </div></header>
+      <main className="wrap">
+        {status.state === 'error' && (
+          <div className="banner"><span><b>Your entries are safe on this device, but not synced yet.</b><br />{status.msg}</span><button onClick={kick}>Try again</button></div>
+        )}
+        <div className="stats">
+          <div className="stat"><b>{notes.length}</b><span>Entries</span></div>
+          <div className="stat"><b>{week}</b><span>Last 7 days</span></div>
+          <div className="stat"><b>{streak}</b><span>Day streak</span></div>
+        </div>
+        <div className="card">
+          <textarea placeholder="Write an idea, story, experience or lesson…" aria-label="New entry" value={text} onChange={(e) => setText(e.target.value)} />
+          <div className="row" style={{ marginTop: 10, justifyContent: 'space-between' }}>
+            <div className="row">
+              <div className="seg" role="group" aria-label="Language">
+                <button aria-pressed={lang === 'en'} onClick={() => setLang('en')}>English</button>
+                <button aria-pressed={lang === 'sw'} onClick={() => setLang('sw')}>Kiswahili</button>
+              </div>
+              <button className={rec ? 'rec' : ''} onClick={toggleRec}>{rec ? <><i />Stop recording</> : 'Speak'}</button>
+            </div>
+            <button className="primary" onClick={add}>Save entry</button>
           </div>
         </div>
-      ))}
-    </main>
+        <div className="tools">
+          <div className="tabs">
+            {[['all', 'All'], ['note', 'Entries'], ['report', 'Reports']].map(([k, n]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{n}</button>)}
+          </div>
+          <div className="row">
+            <input className="search" type="search" placeholder="Search" aria-label="Search entries" value={q} onChange={(e) => setQ(e.target.value)} />
+            <button onClick={analyze} disabled={!online || busy === 'report'}>{busy === 'report' ? 'Analyzing…' : 'Analyze 30 days'}</button>
+          </div>
+        </div>
+        {groups.length === 0 && <div className="empty">{all.length ? 'Nothing matches your search.' : 'Your journal is empty. Write or speak your first idea above.'}</div>}
+        {groups.map((g) => (
+          <section key={g.k}>
+            <h2 className="day">{dayLabel(g.k)}</h2>
+            {g.items.map((e) => (
+              <article className={'entry' + (e.kind === 'report' ? ' report' : '')} key={e.id}>
+                <div className="meta">
+                  <span>{hhmm(e.created_at)}</span>
+                  <span className="tag">{e.kind === 'report' ? '30-day analysis' : e.lang === 'sw' ? 'Kiswahili' : 'English'}</span>
+                  {e.pending ? <span className="warn">Waiting to transcribe</span> : null}
+                  {e.dirty && !e.pending ? <span className="warn">Not synced yet</span> : null}
+                </div>
+                <div className="body">{e.body || '…'}</div>
+                {(e.ai || []).map((a, i) => (
+                  <details className="ainote" key={i}><summary>AI notes, {new Date(a.at).toLocaleDateString()}</summary><div className="txt">{a.text}</div></details>
+                ))}
+                <div className="actions">
+                  {e.kind !== 'report' && !e.pending && <button className="link" onClick={() => develop(e)} disabled={!online || busy === e.id}>{busy === e.id ? 'Working…' : 'Develop with AI'}</button>}
+                  {!e.pending && <button className="link" onClick={() => edit(e)}>Edit</button>}
+                  <button className="link" onClick={() => confirm('Delete this entry?') && saveEntry({ ...e, deleted: true }).then(kick)}>Delete</button>
+                </div>
+              </article>
+            ))}
+          </section>
+        ))}
+      </main>
+    </>
   );
 }
