@@ -152,6 +152,8 @@ export default function Home() {
         <h1 className="brand">MyLifeSeen<small>Ideas, stories and lessons</small></h1>
         <div className="row">
           <span className={'chip ' + status.state} role="status"><i className="dot" />{label}</span>
+          <a className="link" href="/time">Time</a>
+          <a className="link" href="/pricing">Plans</a>
           <button className="link" onClick={exportAll}>Export</button>
           <button className="link" onClick={() => sb.auth.signOut()}>Sign out</button>
         </div>
