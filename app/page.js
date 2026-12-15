@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { sb } from '../lib/supabase';
-import { db, saveEntry, sync, ai, processPending } from '../lib/db';
+import { db, saveEntry, sync, ai, processPending, processInfo } from '../lib/db';
 
 let setStatus = () => {};
 let running = false;
@@ -13,11 +13,14 @@ async function kick() {
   running = true; setStatus((s) => ({ ...s, state: 'syncing' }));
   try {
     await processPending();
-    const r = await sync(uid);
+    await processInfo();
+    const r = await sync();
     setStatus(r.ok ? { state: 'ok', at: new Date() } : { state: 'error', msg: r.error });
   } finally { running = false; }
 }
 
+const AREAS = { body: 'Body', soul: 'Soul', spirit: 'Spirit' };
+const FIELDS = [['where', 'Where'], ['what', 'What'], ['whom', 'With whom'], ['credentials', 'Credentials'], ['ideology', 'Ideology']];
 const dk = (d) => new Date(d).toLocaleDateString('en-CA');
 function dayLabel(k) {
   if (k === dk(Date.now())) return 'Today';
@@ -39,6 +42,8 @@ export default function Home() {
   const [status, setSt] = useState({ state: 'idle' });
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
+  const [area, setArea] = useState('all');
+  const [day, setDay] = useState('');
   const mr = useRef(null);
   const all = useLiveQuery(() => db.entries.orderBy('created_at').reverse().filter((e) => !e.deleted).toArray(), []) || [];
   const online = status.state !== 'offline';
@@ -48,7 +53,8 @@ export default function Home() {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
     const cached = localStorage.getItem('uid');
     sb.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user || (cached ? { id: cached } : null));
+      if (!data.session && navigator.onLine) localStorage.removeItem('uid');
+      setUser(data.session?.user || (!navigator.onLine && cached ? { id: cached } : null));
       setReady(true);
     });
     const { data: s } = sb.auth.onAuthStateChange((ev, ses) => {
@@ -114,7 +120,7 @@ export default function Home() {
   }
   async function edit(e) {
     const t = prompt('Edit entry', e.body);
-    if (t !== null && t !== e.body) { await saveEntry({ ...e, body: t }); kick(); }
+    if (t !== null && t !== e.body) { await saveEntry({ ...e, body: t, info: null }); kick(); }
   }
   async function exportAll() {
     const a = document.createElement('a');
@@ -125,8 +131,14 @@ export default function Home() {
   if (!ready) return null;
   if (!user) return (
     <div className="auth">
-      <h1 className="brand">MyLifeSeen<small>Ideas, stories and lessons, kept safe and organized.</small></h1>
-      <div className="card" style={{ marginTop: 18 }}>
+      <div className="welcome">
+        <h1>MyLifeSeen</h1>
+        <div className="rule" />
+        <p className="lead">Your life, remembered in time.</p>
+        <p className="sub">Speak or write freely. Your words are kept safe, organized by time, and ready to recall at any moment.</p>
+      </div>
+      <div className="card">
+        <p className="hint">Welcome. Sign in, or create your private account.</p>
         <p><input type="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} /></p>
         <p><input type="password" placeholder="Password (8 or more characters)" aria-label="Password" value={pw} onChange={(e) => setPw(e.target.value)} /></p>
         <div className="row"><button className="primary" onClick={() => auth(false)}>Sign in</button><button onClick={() => auth(true)}>Create account</button></div>
@@ -141,7 +153,9 @@ export default function Home() {
   if (!days.has(dk(d))) d = new Date(Date.now() - 864e5);
   while (days.has(dk(d))) { streak++; d = new Date(d.getTime() - 864e5); }
   const week = notes.filter((e) => Date.now() - new Date(e.created_at) < 7 * 864e5).length;
-  const shown = all.filter((e) => (filter === 'all' || (filter === 'report') === (e.kind === 'report')) && (!q || e.body.toLowerCase().includes(q.toLowerCase())));
+  const shown = all.filter((e) => (filter === 'all' || (filter === 'report') === (e.kind === 'report')) && (!q || e.body.toLowerCase().includes(q.toLowerCase())) && (area === 'all' || e.info?.area === area) && (!day || dk(e.created_at) === day));
+  const h = new Date().getHours();
+  const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const groups = [];
   shown.forEach((e) => { const k = dk(e.created_at); (groups.find((g) => g.k === k) || (groups.push({ k, items: [] }), groups[groups.length - 1])).items.push(e); });
   const label = { ok: status.at ? 'Synced ' + hhmm(status.at) : 'Synced', syncing: 'Syncing…', offline: 'Offline, saved on this device', error: 'Sync problem', idle: 'Ready' }[status.state];
@@ -152,8 +166,6 @@ export default function Home() {
         <h1 className="brand">MyLifeSeen<small>Ideas, stories and lessons</small></h1>
         <div className="row">
           <span className={'chip ' + status.state} role="status"><i className="dot" />{label}</span>
-          <a className="link" href="/time">Time</a>
-          <a className="link" href="/pricing">Plans</a>
           <button className="link" onClick={exportAll}>Export</button>
           <button className="link" onClick={() => sb.auth.signOut()}>Sign out</button>
         </div>
@@ -162,6 +174,7 @@ export default function Home() {
         {status.state === 'error' && (
           <div className="banner"><span><b>Your entries are safe on this device, but not synced yet.</b><br />{status.msg}</span><button onClick={kick}>Try again</button></div>
         )}
+        <div className="hello"><h2>{greet}, welcome back.</h2><p>What is on your mind today?</p></div>
         <div className="stats">
           <div className="stat"><b>{notes.length}</b><span>Entries</span></div>
           <div className="stat"><b>{week}</b><span>Last 7 days</span></div>
@@ -189,6 +202,12 @@ export default function Home() {
             <button onClick={analyze} disabled={!online || busy === 'report'}>{busy === 'report' ? 'Analyzing…' : 'Analyze 30 days'}</button>
           </div>
         </div>
+        <div className="tools2">
+          <div className="tabs">
+            {[['all', 'Every area'], ['body', 'Body'], ['soul', 'Soul'], ['spirit', 'Spirit']].map(([k, n]) => <button key={k} aria-pressed={area === k} onClick={() => setArea(k)}>{n}</button>)}
+          </div>
+          <label className="row go">Go to date <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />{day && <button className="link" onClick={() => setDay('')}>Clear</button>}</label>
+        </div>
         {groups.length === 0 && <div className="empty">{all.length ? 'Nothing matches your search.' : 'Your journal is empty. Write or speak your first idea above.'}</div>}
         {groups.map((g) => (
           <section key={g.k}>
@@ -198,10 +217,14 @@ export default function Home() {
                 <div className="meta">
                   <span>{hhmm(e.created_at)}</span>
                   <span className="tag">{e.kind === 'report' ? '30-day analysis' : e.lang === 'sw' ? 'Kiswahili' : 'English'}</span>
+                  {AREAS[e.info?.area] && <span className="tag gold">{AREAS[e.info.area]}</span>}
                   {e.pending ? <span className="warn">Waiting to transcribe</span> : null}
                   {e.dirty && !e.pending ? <span className="warn">Not synced yet</span> : null}
                 </div>
                 <div className="body">{e.body || '…'}</div>
+                {e.info && FIELDS.some(([k]) => e.info[k]) && (
+                  <dl className="info">{FIELDS.map(([k, n]) => e.info[k] ? <div key={k}><dt>{n}</dt><dd>{e.info[k]}</dd></div> : null)}</dl>
+                )}
                 {(e.ai || []).map((a, i) => (
                   <details className="ainote" key={i}><summary>AI notes, {new Date(a.at).toLocaleDateString()}</summary><div className="txt">{a.text}</div></details>
                 ))}

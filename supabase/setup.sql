@@ -12,6 +12,7 @@ create table if not exists entries (
 );
 alter table entries add column if not exists kind text not null default 'note';
 alter table entries add column if not exists audio_path text;
+alter table entries add column if not exists info jsonb;
 create index if not exists entries_user_updated on entries (user_id, updated_at);
 alter table entries enable row level security;
 drop policy if exists "own entries" on entries;
@@ -36,5 +37,9 @@ begin
 end $$;
 drop trigger if exists t_version on entries;
 create trigger t_version before update on entries for each row execute function log_version();
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on entries to authenticated;
+grant select on entry_versions to authenticated;
 
 notify pgrst, 'reload schema';
