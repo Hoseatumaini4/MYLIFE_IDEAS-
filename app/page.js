@@ -5,6 +5,9 @@ import { sb } from '../lib/supabase';
 import { db, saveEntry, sync, ai, processPending, processInfo, processPlaces, patch, getLoc } from '../lib/db';
 import { CATS, AREAS, areasOf } from '../lib/schema';
 import TimeView from './TimeView';
+import { bucket } from '../lib/time';
+
+const filedAt = (t) => bucket('day', t).label + ' · ' + bucket('4hours', t).label.split(' ').pop();
 
 let setStatus = () => {};
 let running = false;
@@ -51,6 +54,9 @@ export default function Home() {
   const all = everything.filter((e) => e.kind !== 'period');
   const [view, setView] = useState('journal');
   const [ans, setAns] = useState({});
+  const [jump, setJump] = useState(null);
+  const [toast, setToast] = useState('');
+  const filed = (t) => { setToast('Saved and filed under ' + filedAt(t)); setTimeout(() => setToast(''), 9000); };
   const online = status.state !== 'offline';
 
   useEffect(() => {
@@ -83,7 +89,7 @@ export default function Home() {
   async function add() {
     if (!text.trim()) return;
     const e = await saveEntry({ body: text.trim(), lang });
-    setText(''); kick();
+    setText(''); kick(); filed(e.created_at);
     getLoc().then((l) => l && patch(e.id, { loc: l })).then(kick);
   }
   async function toggleRec() {
@@ -100,6 +106,7 @@ export default function Home() {
       await db.audio.put({ id, blob: new Blob(chunks, { type: m.mimeType }) });
       await saveEntry({ id, body: '', lang, pending: 1 });
       locP.then((l) => l && patch(id, { loc: l }));
+      filed(Date.now());
       kick();
     };
     m.start(); setRec(true);
@@ -186,11 +193,12 @@ export default function Home() {
         </div>
       </div></header>
       <main className="wrap">
-        {view === 'time' ? <TimeView everything={everything} ai={ai} /> : <>
+        {view === 'time' ? <TimeView everything={everything} ai={ai} jump={jump} /> : <>
         {status.state === 'error' && (
           <div className="banner"><span><b>Your entries are safe on this device, but not synced yet.</b><br />{status.msg}</span><button onClick={kick}>Try again</button></div>
         )}
         <div className="hello"><h2>{greet}, welcome back.</h2><p>What is on your mind today?</p></div>
+        {toast && <div className="toast" role="status"><span>{toast}</span><button className="link" onClick={() => { setJump({ unit: 'day', at: Date.now(), n: Date.now() }); setView('time'); }}>View in Time</button></div>}
         <div className="stats">
           <div className="stat"><b>{notes.length}</b><span>Entries</span></div>
           <div className="stat"><b>{week}</b><span>Last 7 days</span></div>
@@ -237,6 +245,7 @@ export default function Home() {
                   {e.pending ? <span className="warn">Waiting to transcribe</span> : null}
                   {e.dirty && !e.pending ? <span className="warn">Not synced yet</span> : null}
                 </div>
+                <div className="filed"><span>Filed under</span>{[['day', 'Day'], ['4hours', '4 hours'], ['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']].map(([u]) => <button key={u} className="link" onClick={() => { setJump({ unit: u, at: new Date(e.created_at).getTime(), n: Date.now() }); setView('time'); }}>{u === 'day' ? new Date(e.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : u === '4hours' ? bucket(u, e.created_at).label.split(' ').pop() : bucket(u, e.created_at).label.replace('Week of ', 'Wk ')}</button>)}</div>
                 <div className="body">{e.body || '…'}</div>
                 {e.info?.summary && <p className="summary">{e.info.summary}</p>}
                 {e.info?.facts?.length > 0 && <ul className="facts">{e.info.facts.map((f, k) => <li key={k}>{f.fact}<span className="cat">{CATS[f.category]}</span></li>)}</ul>}

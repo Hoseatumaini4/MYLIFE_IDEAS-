@@ -7,11 +7,12 @@ import { AREAS, areasOf } from "../lib/schema";
 const toInput = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
 const uname = (u) => UNITS.find((x) => x[0] === u)[1];
 
-export default function TimeView({ everything, ai }) {
+export default function TimeView({ everything, ai, jump }) {
   const [unit, setUnit] = useState("day");
   const [at, setAt] = useState(Date.now());
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => { if (jump) { setUnit(jump.unit); setAt(jump.at); } }, [jump]);
   const b = bucket(unit, at);
   const pdoc = everything.find((e) => e.kind === "period" && e.unit === unit && e.pkey === String(b.s));
   useEffect(() => setDraft(pdoc?.body || ""), [unit, b.s, pdoc?.id]);
