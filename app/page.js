@@ -11,18 +11,24 @@ const filedAt = (t) => bucket('day', t).label + ' · ' + bucket('4hours', t).lab
 
 let setStatus = () => {};
 let running = false;
+let aiBusy = false;
 async function kick() {
   const uid = localStorage.getItem('uid');
   if (!uid || running) return;
   if (!navigator.onLine) { setStatus({ state: 'offline' }); return; }
   running = true; setStatus((s) => ({ ...s, state: 'syncing' }));
   try {
-    await processPending();
-    await processPlaces();
-    await processInfo();
     const r = await sync();
     setStatus(r.ok ? { state: 'ok', at: new Date() } : { state: 'error', msg: r.error });
   } finally { running = false; }
+  if (aiBusy || !navigator.onLine) return;
+  aiBusy = true;
+  try {
+    await Promise.all([processPending(), processPlaces()]);
+    await processInfo();
+    const r2 = await sync();
+    if (!r2.ok) setStatus({ state: 'error', msg: r2.error });
+  } finally { aiBusy = false; }
 }
 
 const mapUrl = (l) => `https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lon}#map=17/${l.lat}/${l.lon}`;
@@ -276,6 +282,7 @@ export default function Home() {
           </section>
         ))}
         </>}
+        <p className="ver">Version 3 · time database</p>
       </main>
     </>
   );

@@ -25,7 +25,7 @@ export async function POST(req) {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || 'gemini-2.5-flash'}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-    body: JSON.stringify({ contents: [{ parts }], ...(action === 'extract' ? { generationConfig: { responseMimeType: 'application/json' } } : {}) }),
+    body: JSON.stringify({ contents: [{ parts }], ...(action === 'extract' ? { generationConfig: { responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } } } : action === 'transcribe' ? { generationConfig: { thinkingConfig: { thinkingBudget: 0 } } } : {}) }),
   });
   const j = await r.json();
   const out = j.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
