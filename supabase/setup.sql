@@ -13,6 +13,13 @@ create table if not exists entries (
 alter table entries add column if not exists kind text not null default 'note';
 alter table entries add column if not exists audio_path text;
 alter table entries add column if not exists info jsonb;
+alter table entries add column if not exists loc jsonb;
+alter table entries add column if not exists answers jsonb not null default '[]';
+alter table entries add column if not exists asked jsonb not null default '[]';
+alter table entries add column if not exists round int not null default 0;
+alter table entries add column if not exists qdone boolean not null default false;
+alter table entries add column if not exists unit text;
+alter table entries add column if not exists pkey text;
 create index if not exists entries_user_updated on entries (user_id, updated_at);
 alter table entries enable row level security;
 drop policy if exists "own entries" on entries;

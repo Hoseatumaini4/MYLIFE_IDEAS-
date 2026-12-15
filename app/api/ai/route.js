@@ -7,14 +7,16 @@ export async function POST(req) {
   const { data: { user } } = await sb.auth.getUser(token);
   if (!user) return Response.json({ error: 'Please sign in again.' }, { status: 401 });
 
-  const { action, lang, text, audio, mime, when } = await req.json();
+  const { action, lang, text, audio, mime, when, round, asked, label } = await req.json();
   const L = lang === 'sw' ? 'Swahili' : 'English';
   let parts;
   if (action === 'transcribe') {
     parts = [{ inline_data: { mime_type: mime, data: audio } },
       { text: `Transcribe this ${L} audio faithfully. Then lightly clean it: remove filler words, add punctuation and paragraphs. Output only the final ${L} text.` }];
   } else if (action === 'extract') {
-    parts = [{ text: `Read this journal entry written on ${when || 'an unknown date'}. Return ONLY a JSON object with these keys: "where" (place), "what" (what the person was doing or thinking, one short phrase), "whom" (people involved), "credentials" (roles, titles, qualifications or identity mentioned), "ideology" (beliefs, values or convictions expressed), "area" (exactly one of "body", "soul", "spirit"). Meaning of area: body = physical life, health, work, food, movement, places; soul = mind, emotions, relationships, thoughts, creativity; spirit = faith, purpose, values, prayer, meaning. Write values in ${L}. Use an empty string when something is not stated. Never invent facts.\n\nENTRY:\n${text}` }];
+    parts = [{ text: `Read this journal entry recorded on ${when || 'an unknown date'}. Return ONLY a JSON object: {"summary": a faithful 2-3 sentence summary, "where": a place named in the text or "", "facts": [{"fact": one atomic fact, "whom": people involved or "", "credentials": roles, titles or qualifications mentioned or "", "ideology": beliefs or values expressed or "", "category": one of health, food, shelter_clothes, residence, leadership, relations, profession_education, information, spirit}], "questions": [short questions]}. Split the entry into separate atomic facts. Categories: health (body, illness, exercise, sleep), food, shelter_clothes (shelter and clothing), residence (home and where one lives), leadership (leading, deciding, responsibility), relations (family, friends, community), profession_education (work, study, skills, knowledge), information (news, data, things learned or heard), spirit (faith, purpose, values, prayer, meaning). Questions: ${Number(round) >= 2 ? 'return an empty list' : 'up to 3 short questions about missing details that matter, such as exact time, who, where exactly, how long, cost, reason, outcome, or feelings'}. Never repeat these already asked: ${JSON.stringify(asked || [])}. Never invent facts; use "" when not stated. Write values in ${L}.\n\nENTRY:\n${text}` }];
+  } else if (action === 'rollup') {
+    parts = [{ text: `Reply in ${L}. Below are the records of one period of a person's life (${label}). Write a clear cumulative summary: key facts, places, people, and patterns across Body (health, food, shelter, clothes, residence), Soul (leadership, relations, profession, education, knowledge, information) and Spirit. End with 2-3 details worth recording that are missing.\n\n${text}` }];
   } else if (action === 'develop') {
     parts = [{ text: `You are a thoughtful writing coach. Reply in ${L}. For the entry below give: 1) a short summary, 2) three deeper questions, 3) ways to expand or structure it, 4) one lesson or next step.\n\nENTRY:\n${text}` }];
   } else {

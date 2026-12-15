@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { sb } from '../lib/supabase';
-import { db, saveEntry, sync, ai, processPending, processInfo } from '../lib/db';
+import { db, saveEntry, sync, ai, processPending, processInfo, processPlaces, patch, getLoc } from '../lib/db';
+import { CATS, AREAS, areasOf } from '../lib/schema';
+import TimeView from './TimeView';
 
 let setStatus = () => {};
 let running = false;
@@ -13,14 +15,14 @@ async function kick() {
   running = true; setStatus((s) => ({ ...s, state: 'syncing' }));
   try {
     await processPending();
+    await processPlaces();
     await processInfo();
     const r = await sync();
     setStatus(r.ok ? { state: 'ok', at: new Date() } : { state: 'error', msg: r.error });
   } finally { running = false; }
 }
 
-const AREAS = { body: 'Body', soul: 'Soul', spirit: 'Spirit' };
-const FIELDS = [['where', 'Where'], ['what', 'What'], ['whom', 'With whom'], ['credentials', 'Credentials'], ['ideology', 'Ideology']];
+const mapUrl = (l) => `https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lon}#map=17/${l.lat}/${l.lon}`;
 const dk = (d) => new Date(d).toLocaleDateString('en-CA');
 function dayLabel(k) {
   if (k === dk(Date.now())) return 'Today';
@@ -45,7 +47,10 @@ export default function Home() {
   const [area, setArea] = useState('all');
   const [day, setDay] = useState('');
   const mr = useRef(null);
-  const all = useLiveQuery(() => db.entries.orderBy('created_at').reverse().filter((e) => !e.deleted).toArray(), []) || [];
+  const everything = useLiveQuery(() => db.entries.orderBy('created_at').reverse().filter((e) => !e.deleted).toArray(), []) || [];
+  const all = everything.filter((e) => e.kind !== 'period');
+  const [view, setView] = useState('journal');
+  const [ans, setAns] = useState({});
   const online = status.state !== 'offline';
 
   useEffect(() => {
@@ -77,14 +82,16 @@ export default function Home() {
   }
   async function add() {
     if (!text.trim()) return;
-    await saveEntry({ body: text.trim(), lang });
+    const e = await saveEntry({ body: text.trim(), lang });
     setText(''); kick();
+    getLoc().then((l) => l && patch(e.id, { loc: l })).then(kick);
   }
   async function toggleRec() {
     if (rec) { mr.current.stop(); return; }
     let s;
     try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return alert('Microphone access is blocked. Allow it in your browser settings.'); }
     const chunks = [];
+    const locP = getLoc();
     const m = new MediaRecorder(s); mr.current = m;
     m.ondataavailable = (e) => chunks.push(e.data);
     m.onstop = async () => {
@@ -92,6 +99,7 @@ export default function Home() {
       const id = crypto.randomUUID();
       await db.audio.put({ id, blob: new Blob(chunks, { type: m.mimeType }) });
       await saveEntry({ id, body: '', lang, pending: 1 });
+      locP.then((l) => l && patch(id, { loc: l }));
       kick();
     };
     m.start(); setRec(true);
@@ -121,6 +129,12 @@ export default function Home() {
   async function edit(e) {
     const t = prompt('Edit entry', e.body);
     if (t !== null && t !== e.body) { await saveEntry({ ...e, body: t, info: null }); kick(); }
+  }
+  async function submitAnswers(e) {
+    const add = e.info.questions.map((qq, i) => ({ q: qq, a: (ans[e.id + i] || '').trim(), at: new Date().toISOString() })).filter((x) => x.a);
+    if (!add.length) return;
+    await saveEntry({ ...e, answers: [...(e.answers || []), ...add], round: (e.round || 0) + 1, info: null, qdone: false });
+    setAns({}); kick();
   }
   async function exportAll() {
     const a = document.createElement('a');
@@ -153,7 +167,7 @@ export default function Home() {
   if (!days.has(dk(d))) d = new Date(Date.now() - 864e5);
   while (days.has(dk(d))) { streak++; d = new Date(d.getTime() - 864e5); }
   const week = notes.filter((e) => Date.now() - new Date(e.created_at) < 7 * 864e5).length;
-  const shown = all.filter((e) => (filter === 'all' || (filter === 'report') === (e.kind === 'report')) && (!q || e.body.toLowerCase().includes(q.toLowerCase())) && (area === 'all' || e.info?.area === area) && (!day || dk(e.created_at) === day));
+  const shown = all.filter((e) => (filter === 'all' || (filter === 'report') === (e.kind === 'report')) && (!q || e.body.toLowerCase().includes(q.toLowerCase())) && (area === 'all' || areasOf(e).has(area)) && (!day || dk(e.created_at) === day));
   const h = new Date().getHours();
   const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const groups = [];
@@ -164,6 +178,7 @@ export default function Home() {
     <>
       <header className="bar"><div className="in">
         <h1 className="brand">MyLifeSeen<small>Ideas, stories and lessons</small></h1>
+        <nav className="hnav">{[['journal', 'Journal'], ['time', 'Time']].map(([k, n]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{n}</button>)}</nav>
         <div className="row">
           <span className={'chip ' + status.state} role="status"><i className="dot" />{label}</span>
           <button className="link" onClick={exportAll}>Export</button>
@@ -171,6 +186,7 @@ export default function Home() {
         </div>
       </div></header>
       <main className="wrap">
+        {view === 'time' ? <TimeView everything={everything} ai={ai} /> : <>
         {status.state === 'error' && (
           <div className="banner"><span><b>Your entries are safe on this device, but not synced yet.</b><br />{status.msg}</span><button onClick={kick}>Try again</button></div>
         )}
@@ -217,13 +233,26 @@ export default function Home() {
                 <div className="meta">
                   <span>{hhmm(e.created_at)}</span>
                   <span className="tag">{e.kind === 'report' ? '30-day analysis' : e.lang === 'sw' ? 'Kiswahili' : 'English'}</span>
-                  {AREAS[e.info?.area] && <span className="tag gold">{AREAS[e.info.area]}</span>}
+                  {[...areasOf(e)].map((a) => <span key={a} className="tag gold">{AREAS[a]}</span>)}
                   {e.pending ? <span className="warn">Waiting to transcribe</span> : null}
                   {e.dirty && !e.pending ? <span className="warn">Not synced yet</span> : null}
                 </div>
                 <div className="body">{e.body || '…'}</div>
-                {e.info && FIELDS.some(([k]) => e.info[k]) && (
-                  <dl className="info">{FIELDS.map(([k, n]) => e.info[k] ? <div key={k}><dt>{n}</dt><dd>{e.info[k]}</dd></div> : null)}</dl>
+                {e.info?.summary && <p className="summary">{e.info.summary}</p>}
+                {e.info?.facts?.length > 0 && <ul className="facts">{e.info.facts.map((f, k) => <li key={k}>{f.fact}<span className="cat">{CATS[f.category]}</span></li>)}</ul>}
+                {(e.loc || e.info?.where || e.info?.whom || e.info?.credentials || e.info?.ideology) && (
+                  <dl className="info">
+                    {(e.loc || e.info?.where) && <div><dt>Place</dt><dd>{e.loc ? (e.loc.name || "Locating…") : e.info.where}{e.loc && <><br /><a href={mapUrl(e.loc)} target="_blank" rel="noreferrer">{e.loc.lat}, {e.loc.lon} · Open map</a></>}</dd></div>}
+                    {e.info?.whom && <div><dt>With whom</dt><dd>{e.info.whom}</dd></div>}
+                    {e.info?.credentials && <div><dt>Credentials</dt><dd>{e.info.credentials}</dd></div>}
+                    {e.info?.ideology && <div><dt>Ideology</dt><dd>{e.info.ideology}</dd></div>}
+                  </dl>
+                )}
+                {e.info?.questions?.length > 0 && !e.qdone && (
+                  <div className="qbox"><b>A few questions to complete this record (optional)</b>
+                    {e.info.questions.map((qq, k) => <label key={k}>{qq}<input type="text" value={ans[e.id + k] || ""} onChange={(ev) => setAns({ ...ans, [e.id + k]: ev.target.value })} /></label>)}
+                    <div className="row"><button className="primary" onClick={() => submitAnswers(e)}>Save answers</button><button className="link" onClick={() => saveEntry({ ...e, qdone: true })}>Skip</button></div>
+                  </div>
                 )}
                 {(e.ai || []).map((a, i) => (
                   <details className="ainote" key={i}><summary>AI notes, {new Date(a.at).toLocaleDateString()}</summary><div className="txt">{a.text}</div></details>
@@ -237,6 +266,7 @@ export default function Home() {
             ))}
           </section>
         ))}
+        </>}
       </main>
     </>
   );
