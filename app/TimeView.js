@@ -22,7 +22,7 @@ export default function TimeView({ everything, ai, jump }) {
   inR.forEach((e) => {
     areasOf(e).forEach((a) => cnt[a]++);
     if (e.loc?.name) places.add(e.loc.name);
-    (e.info?.whom || "").split(",").map((x) => x.trim()).filter(Boolean).forEach((p) => people.add(p));
+    String(e.info?.whom || "").split(",").map((x) => x.trim()).filter(Boolean).forEach((p) => people.add(p));
   });
   const cu = CHILD[unit], rows = [];
   if (cu) inR.forEach((e) => {

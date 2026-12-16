@@ -268,9 +268,9 @@ export default function Home() {
                 {(e.loc || e.info?.where || e.info?.whom || e.info?.credentials || e.info?.ideology) && (
                   <dl className="info">
                     {(e.loc || e.info?.where) && <div><dt>Place</dt><dd>{e.loc ? (e.loc.name || "Locating…") : e.info.where}{e.loc && <><br /><a href={mapUrl(e.loc)} target="_blank" rel="noreferrer">{e.loc.lat}, {e.loc.lon} · Open map</a></>}</dd></div>}
-                    {e.info?.whom && <div><dt>With whom</dt><dd>{e.info.whom}</dd></div>}
-                    {e.info?.credentials && <div><dt>Credentials</dt><dd>{e.info.credentials}</dd></div>}
-                    {e.info?.ideology && <div><dt>Ideology</dt><dd>{e.info.ideology}</dd></div>}
+                    {e.info?.whom && <div><dt>With whom</dt><dd>{[].concat(e.info.whom).join(", ")}</dd></div>}
+                    {e.info?.credentials && <div><dt>Credentials</dt><dd>{[].concat(e.info.credentials).join(", ")}</dd></div>}
+                    {e.info?.ideology && <div><dt>Ideology</dt><dd>{[].concat(e.info.ideology).join(", ")}</dd></div>}
                   </dl>
                 )}
                 {e.info?.questions?.length > 0 && !e.qdone && (
