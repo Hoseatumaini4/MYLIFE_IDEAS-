@@ -1,13 +1,15 @@
 "use client";
-import { useEffect, useState } from "react";
-import { saveEntry } from "../lib/db";
+import { useEffect, useRef, useState } from "react";
+import { db, saveEntry } from "../lib/db";
+import Questions from "./Questions";
+import Report from "./Report";
 import { UNITS, CHILD, bucket, shift } from "../lib/time";
 import { AREAS, areasOf } from "../lib/schema";
 
 const toInput = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
 const uname = (u) => UNITS.find((x) => x[0] === u)[1];
 
-export default function TimeView({ everything, ai, jump }) {
+export default function TimeView({ everything, ai, jump, lang, setLang, kick }) {
   const [unit, setUnit] = useState("day");
   const [at, setAt] = useState(Date.now());
   const [draft, setDraft] = useState("");
@@ -15,7 +17,7 @@ export default function TimeView({ everything, ai, jump }) {
   useEffect(() => { if (jump) { setUnit(jump.unit); setAt(jump.at); } }, [jump]);
   const b = bucket(unit, at);
   const pdoc = everything.find((e) => e.kind === "period" && e.unit === unit && e.pkey === String(b.s));
-  useEffect(() => setDraft(pdoc?.body || ""), [unit, b.s, pdoc?.id]);
+  useEffect(() => setDraft(pdoc?.body || ""), [unit, b.s, pdoc?.id, pdoc?.body]);
 
   const inR = everything.filter((e) => e.kind === "note" && !e.pending && new Date(e.created_at) >= b.s && new Date(e.created_at) < b.e).sort((x, y) => (x.created_at < y.created_at ? -1 : 1));
   const cnt = { body: 0, soul: 0, spirit: 0 }, places = new Set(), people = new Set();
@@ -36,8 +38,29 @@ export default function TimeView({ everything, ai, jump }) {
     ...inR.slice(-80).map((e) => `[${new Date(e.created_at).toLocaleString()}] ${e.loc?.name ? `(${e.loc.name}) ` : ""}${e.info?.summary || e.body}`)].filter(Boolean).join("\n\n").slice(0, 14000);
 
   async function save(extra = {}) {
-    if (pdoc) await saveEntry({ ...pdoc, body: draft, ...extra });
-    else await saveEntry({ kind: "period", unit, pkey: String(b.s), body: draft, lang: "en", ...extra });
+    const changed = draft !== (pdoc?.body || "") ? { info: null, qdone: false } : {};
+    const row = pdoc ? await saveEntry({ ...pdoc, body: draft, ...changed, ...extra })
+      : await saveEntry({ kind: "period", unit, pkey: String(b.s), body: draft, lang, ...changed, ...extra });
+    kick();
+    return row;
+  }
+  const [rec, setRec] = useState(false);
+  const mr = useRef(null);
+  async function speak() {
+    if (rec) return mr.current.stop();
+    let s;
+    try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return alert("Microphone access is blocked. Allow it in your browser settings."); }
+    const row = await save({ lang }), chunks = [], m = new MediaRecorder(s);
+    mr.current = m;
+    m.ondataavailable = (x) => chunks.push(x.data);
+    m.onstop = async () => {
+      s.getTracks().forEach((x) => x.stop()); setRec(false);
+      await db.audio.put({ id: row.id, blob: new Blob(chunks, { type: m.mimeType }) });
+      const cur = await db.entries.get(row.id);
+      await saveEntry({ ...cur, pending: 1, audio_path: null });
+      kick();
+    };
+    m.start(); setRec(true);
   }
   async function rollup() {
     if (!text) return alert("Nothing recorded in this period yet.");
@@ -73,12 +96,16 @@ export default function TimeView({ everything, ai, jump }) {
       </div>
       <div className="card">
         <b>Details for this {uname(unit).toLowerCase()}</b>
-        <textarea style={{ minHeight: 80, marginTop: 8 }} placeholder="Add your own notes for this period…" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <textarea style={{ minHeight: 80, marginTop: 8 }} placeholder={`Write or speak about this ${uname(unit).toLowerCase()}…`} value={draft} onChange={(e) => setDraft(e.target.value)} />
         <div className="row" style={{ marginTop: 8 }}>
           <button className="primary" onClick={() => save()} disabled={!draft.trim() && !pdoc}>Save details</button>
+          <button className={rec ? "rec" : ""} onClick={speak} disabled={!!pdoc?.pending}>{rec ? "Stop recording" : pdoc?.pending ? "Waiting to transcribe" : "Speak"}</button>
+          <select aria-label="Language" value={lang} onChange={(x) => setLang(x.target.value)}><option value="en">English</option><option value="sw">Kiswahili</option></select>
           <button onClick={rollup} disabled={busy}>{busy ? "Summarizing…" : "Summarize with AI"}</button>
         </div>
-        {pdoc?.ai?.[0] && <details className="ainote" open><summary>Cumulative summary, {new Date(pdoc.ai[0].at).toLocaleDateString()}</summary><div className="txt">{pdoc.ai[0].text}</div></details>}
+        {pdoc?.info?.facts?.length > 0 && <ul className="facts">{pdoc.info.facts.map((f, k) => <li key={k}>{f.fact}</li>)}</ul>}
+        {pdoc && <Questions key={pdoc.id} e={pdoc} onDone={kick} />}
+        {pdoc?.ai?.[0] && <details className="ainote" open><summary>Cumulative summary, {new Date(pdoc.ai[0].at).toLocaleDateString()}</summary><Report title={`${uname(unit)} report: ${b.label}`} text={pdoc.ai[0].text} /></details>}
       </div>
       {rows.length > 0 && <>
         <h2 className="day">By {uname(cu).toLowerCase()}</h2>

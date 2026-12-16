@@ -1,0 +1,25 @@
+"use client";
+import { useState } from "react";
+import { saveEntry } from "../lib/db";
+
+// One question at a time; the AI keeps asking until the record is complete.
+export default function Questions({ e, onDone }) {
+  const [a, setA] = useState("");
+  const q = e.info?.questions?.[0];
+  if (!q || e.qdone) return null;
+  async function next(answer) {
+    const answers = answer ? [...(e.answers || []), { q, a: answer, at: new Date().toISOString() }] : e.answers || [];
+    await saveEntry({ ...e, answers, round: (e.round || 0) + 1, info: null, qdone: false });
+    setA(""); onDone();
+  }
+  return (
+    <div className="qbox">
+      <label>{q}<input type="text" value={a} onChange={(x) => setA(x.target.value)} /></label>
+      <div className="row">
+        <button className="primary" onClick={() => a.trim() && next(a.trim())}>Answer</button>
+        <button className="link" onClick={() => next("")}>Skip this question</button>
+        <button className="link" onClick={() => saveEntry({ ...e, qdone: true }).then(onDone)}>Save now, stop asking</button>
+      </div>
+    </div>
+  );
+}

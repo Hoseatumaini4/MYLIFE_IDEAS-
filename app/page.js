@@ -5,6 +5,8 @@ import { sb } from '../lib/supabase';
 import { db, saveEntry, sync, ai, processPending, processInfo, processPlaces, patch, getLoc } from '../lib/db';
 import { CATS, AREAS, areasOf } from '../lib/schema';
 import TimeView from './TimeView';
+import Questions from './Questions';
+import Report from './Report';
 import { bucket } from '../lib/time';
 
 const filedAt = (t) => bucket('day', t).label + ' · ' + bucket('4hours', t).label.split(' ').pop();
@@ -59,7 +61,6 @@ export default function Home() {
   const everything = useLiveQuery(() => db.entries.orderBy('created_at').reverse().filter((e) => !e.deleted).toArray(), []) || [];
   const all = everything.filter((e) => e.kind !== 'period');
   const [view, setView] = useState('journal');
-  const [ans, setAns] = useState({});
   const [jump, setJump] = useState(null);
   const [toast, setToast] = useState('');
   const filed = (t) => { setToast('Saved and filed under ' + filedAt(t)); setTimeout(() => setToast(''), 9000); };
@@ -143,12 +144,6 @@ export default function Home() {
     const t = prompt('Edit entry', e.body);
     if (t !== null && t !== e.body) { await saveEntry({ ...e, body: t, info: null }); kick(); }
   }
-  async function submitAnswers(e) {
-    const add = e.info.questions.map((qq, i) => ({ q: qq, a: (ans[e.id + i] || '').trim(), at: new Date().toISOString() })).filter((x) => x.a);
-    if (!add.length) return;
-    await saveEntry({ ...e, answers: [...(e.answers || []), ...add], round: (e.round || 0) + 1, info: null, qdone: false });
-    setAns({}); kick();
-  }
   // Clears this device on sign out, so the next person cannot see these entries.
   async function signOut() {
     await kick();
@@ -209,7 +204,7 @@ export default function Home() {
         </div>
       </div></header>
       <main className="wrap">
-        {view === 'time' ? <TimeView everything={everything} ai={ai} jump={jump} /> : <>
+        {view === 'time' ? <TimeView everything={everything} ai={ai} jump={jump} lang={lang} setLang={setLang} kick={kick} /> : <>
         {status.state === 'error' && (
           <div className="banner"><span><b>Your entries are safe on this device, but not synced yet.</b><br />{status.msg}</span><button onClick={kick}>Try again</button></div>
         )}
@@ -262,7 +257,7 @@ export default function Home() {
                   {e.dirty && !e.pending ? <span className="warn">Not synced yet</span> : null}
                 </div>
                 <div className="filed"><span>Filed under</span>{[['day', 'Day'], ['4hours', '4 hours'], ['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']].map(([u]) => <button key={u} className="link" onClick={() => { setJump({ unit: u, at: new Date(e.created_at).getTime(), n: Date.now() }); setView('time'); }}>{u === 'day' ? new Date(e.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : u === '4hours' ? bucket(u, e.created_at).label.split(' ').pop() : bucket(u, e.created_at).label.replace('Week of ', 'Wk ')}</button>)}</div>
-                <div className="body">{e.body || '…'}</div>
+                {e.kind === 'report' ? <Report title={'30-day analysis ' + dk(e.created_at)} text={e.body} /> : <div className="body">{e.body || '…'}</div>}
                 {e.info?.summary && <p className="summary">{e.info.summary}</p>}
                 {e.info?.facts?.length > 0 && <ul className="facts">{e.info.facts.map((f, k) => <li key={k}>{f.fact}<span className="cat">{CATS[f.category]}</span></li>)}</ul>}
                 {(e.loc || e.info?.where || e.info?.whom || e.info?.credentials || e.info?.ideology) && (
@@ -273,14 +268,9 @@ export default function Home() {
                     {e.info?.ideology && <div><dt>Ideology</dt><dd>{[].concat(e.info.ideology).join(", ")}</dd></div>}
                   </dl>
                 )}
-                {e.info?.questions?.length > 0 && !e.qdone && (
-                  <div className="qbox"><b>A few questions to complete this record (optional)</b>
-                    {e.info.questions.map((qq, k) => <label key={k}>{qq}<input type="text" value={ans[e.id + k] || ""} onChange={(ev) => setAns({ ...ans, [e.id + k]: ev.target.value })} /></label>)}
-                    <div className="row"><button className="primary" onClick={() => submitAnswers(e)}>Save answers</button><button className="link" onClick={() => saveEntry({ ...e, qdone: true })}>Skip</button></div>
-                  </div>
-                )}
+                <Questions e={e} onDone={kick} />
                 {(e.ai || []).map((a, i) => (
-                  <details className="ainote" key={i}><summary>AI notes, {new Date(a.at).toLocaleDateString()}</summary><div className="txt">{a.text}</div></details>
+                  <details className="ainote" key={i}><summary>AI notes, {new Date(a.at).toLocaleDateString()}</summary><Report title={(a.kind === 'develop' ? 'Developed idea ' : 'Report ') + dk(a.at)} text={a.text} /></details>
                 ))}
                 <div className="actions">
                   {e.kind !== 'report' && !e.pending && <button className="link" onClick={() => develop(e)} disabled={!online || busy === e.id}>{busy === e.id ? 'Working…' : 'Develop with AI'}</button>}

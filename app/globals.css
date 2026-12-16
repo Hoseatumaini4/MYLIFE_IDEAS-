@@ -85,3 +85,9 @@ dd a{color:var(--acc);font-size:.85rem}
 .toast{background:var(--soft);border:1px solid var(--gold);border-radius:12px;padding:10px 14px;margin:14px 0 0;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 
 .ver{text-align:center;color:var(--mut);font-size:.72rem;margin-top:32px}
+.report-body{margin-top:10px;font:.95rem/1.65 var(--serif)}
+.report-body h4{margin:14px 0 4px;font:600 1.2rem/1.3 var(--disp);color:var(--gold);border-bottom:1px solid var(--line)}
+.report-body p{margin:6px 0}
+.report-body p.li{padding-left:16px;text-indent:-12px}
+.report-body p.li::before{content:"• ";color:var(--gold)}
+.report-body button{margin-top:10px}
