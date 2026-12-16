@@ -1,24 +1,24 @@
 import crypto from 'crypto';
 import { admin } from '../../../lib/server';
 import { PLANS, BUSINESS, norm } from '../../../lib/plans';
-import { bounds, compose } from '../../../lib/time';
+import { AREAS } from '../../../lib/schema';
 
-const FACETS = ['where', 'doing', 'with', 'credentials', 'ideology'];
-const AREAS = [['body', 'Body'], ['soul', 'Soul'], ['spirit', 'Spirit']];
 const out = (s) => new Response(s, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
 
-// Demo data, used only until SUPABASE_SERVICE_ROLE_KEY is set. Demo number 255700000000, PIN 1234.
-const T = (h) => new Date(Date.now() - h * 36e5).toISOString();
-const DEMO = [['body', 'where', 'Office'], ['body', 'doing', 'Meeting'], ['body', 'with', 'Amina'], ['soul', 'doing', 'Calm'], ['spirit', 'doing', 'Prayer'], ['spirit', 'ideology', 'Faith first']]
-  .map(([domain, facet, value], i) => ({ domain, facet, value, prec: 'minute', starts_at: T(30 + i), ends_at: null }));
+// Tanzania is UTC+3 all year; the server itself runs on UTC.
+const EAT = 3 * 36e5, DAY = 864e5;
+const dayStart = (t) => Math.floor((t + EAT) / DAY) * DAY - EAT;
 
-function summary(facts, s, e) {
-  const { cells } = compose(facts, s, e);
-  const lines = AREAS.map(([d, n]) => {
-    const v = FACETS.map((f) => cells[d + '|' + f]?.list[0]?.value).filter(Boolean);
-    return v.length ? `${n}: ${v.join(', ')}` : null;
+// Demo data, used only until SUPABASE_SERVICE_ROLE_KEY is set. Demo number 255700000000, PIN 1234.
+const DEMO = [{ body: 'Meeting with Amina at the office', info: { facts: [{ area: 'soul', fact: 'Meeting with Amina at the office' }] } }];
+
+function summary(entries) {
+  const lines = Object.entries(AREAS).map(([k, n]) => {
+    const v = entries.flatMap((e) => (e.info?.facts || []).filter((f) => f.area === k).map((f) => f.fact));
+    return v.length ? `${n}: ${v.join('; ')}` : null;
   }).filter(Boolean);
-  const t = lines.join('\n') || 'Nothing recorded for that time.';
+  // Entries the AI has not read yet still show as plain text.
+  const t = lines.join('\n') || entries.map((e) => e.info?.summary || e.body).filter(Boolean).join('; ') || 'Nothing recorded for that time.';
   return t.length > 150 ? t.slice(0, 147) + '...' : t;
 }
 
@@ -50,21 +50,25 @@ export async function POST(req) {
     if (p.fails) await db.from('ussd_pins').update({ fails: 0 }).eq('user_id', uid);
   } else if (parts[0] !== '1234') return out('END Wrong PIN.');
 
-  if (parts.length === 1) return out('CON 1. Right now\n2. Yesterday\n3. Pick a date');
+  if (parts.length === 1) return out('CON 1. Last hour\n2. Yesterday\n3. Pick a date');
   let s, e;
-  if (parts[1] === '1') [s, e] = bounds(new Date(), 'minute');
-  else if (parts[1] === '2') [s, e] = bounds(new Date(Date.now() - 864e5), 'day');
+  const now = Date.now();
+  if (parts[1] === '1') [s, e] = [now - 36e5, now + 6e4]; // the last hour
+  else if (parts[1] === '2') { e = dayStart(now); s = e - DAY; }
   else if (parts[1] === '3') {
     if (parts.length === 2) return out('CON Enter the date as DDMMYYYY:');
     const m = /^(\d{2})(\d{2})(\d{4})$/.exec(parts[2]);
-    if (!m) return out('END That date is not valid. Use DDMMYYYY, for example 05032024.');
-    [s, e] = bounds(new Date(+m[3], +m[2] - 1, +m[1], 12), 'day');
+    const t = m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : NaN;
+    if (!m || new Date(t).getUTCDate() !== +m[1] || new Date(t).getUTCMonth() !== +m[2] - 1) return out('END That date is not valid. Use DDMMYYYY, for example 05032024.');
+    s = t - EAT; e = s + DAY;
   } else return out('END Choose 1, 2 or 3.');
 
-  let facts = DEMO;
+  let entries = DEMO;
   if (db) {
-    const r = await db.from('facts').select('*').eq('user_id', uid).eq('deleted', false).lt('starts_at', e.toISOString()).or(`ends_at.is.null,ends_at.gt.${s.toISOString()}`);
-    facts = r.data || [];
+    const r = await db.from('entries').select('body,info').eq('user_id', uid).eq('kind', 'note').eq('deleted', false)
+      .gte('created_at', new Date(s).toISOString()).lt('created_at', new Date(e).toISOString()).order('created_at', { ascending: false }).limit(20);
+    if (r.error) return out('END Could not read your records. Try again later.');
+    entries = r.data;
   }
-  return out('END ' + summary(facts, s, e));
+  return out('END ' + summary(entries));
 }

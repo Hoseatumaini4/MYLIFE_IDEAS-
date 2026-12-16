@@ -149,6 +149,15 @@ export default function Home() {
     await saveEntry({ ...e, answers: [...(e.answers || []), ...add], round: (e.round || 0) + 1, info: null, qdone: false });
     setAns({}); kick();
   }
+  // Clears this device on sign out, so the next person cannot see these entries.
+  async function signOut() {
+    await kick();
+    const unsent = await db.entries.filter((e) => !!(e.dirty || e.pending)).count();
+    if (unsent && !confirm(unsent + ' entries are not synced yet and will be lost if you sign out. Press Cancel to keep them (use Export to save a copy). Sign out anyway?')) return;
+    const { error } = await sb.auth.signOut({ scope: 'local' });
+    if (error) return alert(error.message);
+    await Promise.all([db.entries.clear(), db.audio.clear(), db.meta.clear()]);
+  }
   async function exportAll() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(await db.entries.toArray(), null, 2)], { type: 'application/json' }));
@@ -194,8 +203,9 @@ export default function Home() {
         <nav className="hnav">{[['journal', 'Journal'], ['time', 'Time']].map(([k, n]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{n}</button>)}</nav>
         <div className="row">
           <span className={'chip ' + status.state} role="status"><i className="dot" />{label}</span>
+          <a className="link" href="/pricing">Plans</a>
           <button className="link" onClick={exportAll}>Export</button>
-          <button className="link" onClick={() => sb.auth.signOut()}>Sign out</button>
+          <button className="link" onClick={signOut}>Sign out</button>
         </div>
       </div></header>
       <main className="wrap">

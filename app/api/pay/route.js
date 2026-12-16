@@ -18,7 +18,7 @@ export async function POST(req) {
     body: JSON.stringify({
       payment_type: 'mobile', details: { amount: p.price, currency: 'TZS' }, phone_number: msisdn,
       customer: { firstname: name, lastname: 'User', email: user.email },
-      webhook_url: (process.env.NEXT_PUBLIC_SITE_URL || '') + '/api/snippe', metadata: { user_id: user.id, plan },
+      webhook_url: (process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin) + '/api/snippe', metadata: { user_id: user.id, plan },
     }),
   });
   const j = await r.json().catch(() => ({})), d = j.data || j;
