@@ -33,7 +33,8 @@ export default function TimeView({ everything, ai, jump, lang, setLang, kick }) 
     if (!r) { r = { s: cb.s, label: cb.label, n: 0, a: { body: 0, soul: 0, spirit: 0 } }; rows.push(r); }
     r.n++; areasOf(e).forEach((a) => r.a[a]++);
   });
-  const inner = everything.filter((e) => e.kind === "period" && e.body && Number(e.pkey) >= b.s && Number(e.pkey) < b.e && e.id !== pdoc?.id);
+  const inner = everything.filter((e) => e.kind === "period" && e.body && Number(e.pkey) >= b.s && Number(e.pkey) < b.e && e.id !== pdoc?.id
+    && (bucket(e.unit, Number(e.pkey)).e <= b.e || (e.unit === "session" && b.e - b.s >= 828e5)));
   const text = [draft && `Details for ${b.label}: ${draft}`, ...inner.map((p) => `Details (${bucket(p.unit, Number(p.pkey)).label}): ${p.body}`),
     ...inR.slice(-80).map((e) => `[${new Date(e.created_at).toLocaleString()}] ${e.loc?.name ? `(${e.loc.name}) ` : ""}${e.info?.summary || e.body}`)].filter(Boolean).join("\n\n").slice(0, 14000);
 
@@ -116,7 +117,7 @@ export default function TimeView({ everything, ai, jump, lang, setLang, kick }) 
           </button>
         ))}
       </>}
-      {["minute", "hour", "4hours", "day", "3days"].includes(unit) && inR.length > 0 && <>
+      {["minute", "hour", "session", "4hours", "day", "3days"].includes(unit) && inR.length > 0 && <>
         <h2 className="day">Entries</h2>
         {inR.map((e) => (
           <article className="entry" key={e.id}>
