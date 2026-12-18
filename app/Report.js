@@ -8,6 +8,8 @@ const blocks = (t) => String(t || "").split("\n").map((l) => l.trim()).filter((l
   return ["p", c];
 });
 
+import { t } from "../lib/i18n";
+
 export async function exportPdf(title, text) {
   const { jsPDF } = await import("jspdf");
   const d = new jsPDF({ unit: "mm", format: "a4" }), W = 170;
@@ -36,7 +38,7 @@ export default function Report({ title, text }) {
   return (
     <div className="report-body">
       {blocks(text).map(([k, s], i) => k === "h" ? <h4 key={i}>{s}</h4> : <p key={i} className={k === "li" ? "li" : undefined}>{s}</p>)}
-      <button onClick={() => exportPdf(title, text).catch(() => alert("Could not create the PDF. Please try again."))}>Download PDF</button>
+      <button onClick={() => exportPdf(title, text).catch(() => alert(t("Could not create the PDF. Please try again.")))}>{t("Download PDF")}</button>
     </div>
   );
 }

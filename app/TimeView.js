@@ -5,9 +5,10 @@ import Questions from "./Questions";
 import Report from "./Report";
 import { UNITS, CHILD, bucket, shift } from "../lib/time";
 import { AREAS, areasOf, curatedOf, txt } from "../lib/schema";
+import { t, loc } from "../lib/i18n";
 
 const toInput = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-const uname = (u) => UNITS.find((x) => x[0] === u)[1];
+const uname = (u) => t(UNITS.find((x) => x[0] === u)[1]);
 
 export default function TimeView({ everything, ai, jump, lang, setLang, kick }) {
   const [unit, setUnit] = useState("day");
@@ -50,7 +51,7 @@ export default function TimeView({ everything, ai, jump, lang, setLang, kick }) 
   async function speak() {
     if (rec) return mr.current.stop();
     let s;
-    try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return alert("Microphone access is blocked. Allow it in your browser settings."); }
+    try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return alert(t("Microphone access is blocked. Allow it in your browser settings.")); }
     const row = await save({ lang }), chunks = [], m = new MediaRecorder(s);
     mr.current = m;
     m.ondataavailable = (x) => chunks.push(x.data);
@@ -64,69 +65,69 @@ export default function TimeView({ everything, ai, jump, lang, setLang, kick }) 
     m.start(); setRec(true);
   }
   async function rollup() {
-    if (!text) return alert("Nothing recorded in this period yet.");
+    if (!text) return alert(t("Nothing recorded in this period yet."));
     setBusy(true);
     try {
-      const t = await ai({ action: "rollup", lang: inR.at(-1)?.lang || "en", label: `${uname(unit)}: ${b.label}`, text });
-      await save({ ai: [{ kind: "rollup", text: t, at: new Date().toISOString() }] });
+      const out = await ai({ action: "rollup", lang: inR.at(-1)?.lang || "en", label: `${uname(unit)}: ${b.label}`, text });
+      await save({ ai: [{ kind: "rollup", text: out, at: new Date().toISOString() }] });
     } catch (x) { alert(x.message); }
     setBusy(false);
   }
 
   return (
     <section>
-      <div className="units" role="group" aria-label="Time unit">
+      <div className="units" role="group" aria-label={t("Time unit")}>
         {UNITS.map(([k, n]) => <button key={k} aria-pressed={unit === k} onClick={() => setUnit(k)}>{n}</button>)}
       </div>
       <div className="phead">
-        <button onClick={() => setAt(shift(unit, at, -1))} aria-label="Previous">‹</button>
+        <button onClick={() => setAt(shift(unit, at, -1))} aria-label={t("Previous")}>‹</button>
         <div><h2>{b.label}</h2><span className="meta">{uname(unit)}</span></div>
-        <button onClick={() => setAt(shift(unit, at, 1))} aria-label="Next">›</button>
+        <button onClick={() => setAt(shift(unit, at, 1))} aria-label={t("Next")}>›</button>
       </div>
       <div className="row" style={{ justifyContent: "center", marginBottom: 14 }}>
-        <label className="go row">Go to <input type="datetime-local" value={toInput(at)} onChange={(e) => e.target.value && setAt(new Date(e.target.value).getTime())} /></label>
-        <button className="link" onClick={() => setAt(Date.now())}>Now</button>
+        <label className="go row">{t("Go to")} <input type="datetime-local" value={toInput(at)} onChange={(e) => e.target.value && setAt(new Date(e.target.value).getTime())} /></label>
+        <button className="link" onClick={() => setAt(Date.now())}>{t("Now")}</button>
       </div>
       <div className="stats">
-        <div className="stat"><b>{inR.length}</b><span>Entries</span></div>
-        <div className="stat"><b>{places.size}</b><span>Places</span></div>
-        <div className="stat"><b>{people.size}</b><span>People</span></div>
+        <div className="stat"><b>{inR.length}</b><span>{t("Entries")}</span></div>
+        <div className="stat"><b>{places.size}</b><span>{t("Places")}</span></div>
+        <div className="stat"><b>{people.size}</b><span>{t("People")}</span></div>
       </div>
       <div className="row" style={{ justifyContent: "center", marginBottom: 14 }}>
-        {Object.entries(AREAS).map(([k, n]) => <span key={k} className="tag gold">{n} {cnt[k]}</span>)}
+        {Object.entries(AREAS).map(([k, n]) => <span key={k} className="tag gold">{t(n)} {cnt[k]}</span>)}
       </div>
       <div className="card">
-        <b>Details for this {uname(unit).toLowerCase()}</b>
-        <textarea style={{ minHeight: 80, marginTop: 8 }} placeholder={`Write or speak about this ${uname(unit).toLowerCase()}…`} value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <b>{t("Details for")} {uname(unit).toLowerCase()}</b>
+        <textarea style={{ minHeight: 80, marginTop: 8 }} placeholder={`${t("Write or speak about this")} ${uname(unit).toLowerCase()}…`} value={draft} onChange={(e) => setDraft(e.target.value)} />
         <div className="row" style={{ marginTop: 8 }}>
-          <button className="primary" onClick={() => save()} disabled={!draft.trim() && !pdoc}>Save details</button>
-          <button className={rec ? "rec" : ""} onClick={speak} disabled={!!pdoc?.pending}>{rec ? "Stop recording" : pdoc?.pending ? "Waiting to transcribe" : "Speak"}</button>
-          <select aria-label="Language" value={lang} onChange={(x) => setLang(x.target.value)}><option value="en">English</option><option value="sw">Kiswahili</option></select>
-          <button onClick={rollup} disabled={busy}>{busy ? "Summarizing…" : "Summarize with AI"}</button>
+          <button className="primary" onClick={() => save()} disabled={!draft.trim() && !pdoc}>{t("Save details")}</button>
+          <button className={rec ? "rec" : ""} onClick={speak} disabled={!!pdoc?.pending}>{rec ? t("Stop recording") : pdoc?.pending ? t("Waiting to transcribe") : t("Speak")}</button>
+          <select aria-label={t("Language")} value={lang} onChange={(x) => setLang(x.target.value)}><option value="en">English</option><option value="sw">Kiswahili</option></select>
+          <button onClick={rollup} disabled={busy}>{busy ? t("Summarizing…") : t("Summarize with AI")}</button>
         </div>
         {pdoc?.info?.facts?.length > 0 && <ul className="facts">{pdoc.info.facts.map((f, k) => <li key={k}>{txt(f.fact)}</li>)}</ul>}
                 {pdoc && <Questions key={pdoc.id} e={pdoc} onDone={kick} />}
-        {pdoc?.ai?.[0] && <details className="ainote" open><summary>Cumulative summary, {new Date(pdoc.ai[0].at).toLocaleDateString()}</summary><Report title={`${uname(unit)} report: ${b.label}`} text={pdoc.ai[0].text} /></details>}
+        {pdoc?.ai?.[0] && <details className="ainote" open><summary>{t("Cumulative summary, ")}{new Date(pdoc.ai[0].at).toLocaleDateString(loc())}</summary><Report title={`${uname(unit)} report: ${b.label}`} text={pdoc.ai[0].text} /></details>}
       </div>
       {rows.length > 0 && <>
-        <h2 className="day">By {uname(cu).toLowerCase()}</h2>
+        <h2 className="day">{t("By")} {uname(cu).toLowerCase()}</h2>
         {rows.map((r) => (
           <button key={r.s} className="trow" onClick={() => { setUnit(cu); setAt(r.s); }}>
             <span>{r.label}</span>
-            <span className="meta">{r.n} {r.n === 1 ? "entry" : "entries"} · B{r.a.body} S{r.a.soul} Sp{r.a.spirit}</span>
+            <span className="meta">{r.n} {t(r.n === 1 ? "entry" : "entries")} · B{r.a.body} S{r.a.soul} Sp{r.a.spirit}</span>
           </button>
         ))}
       </>}
       {["minute", "hour", "session", "4hours", "day", "3days"].includes(unit) && inR.length > 0 && <>
-        <h2 className="day">Entries</h2>
+        <h2 className="day">{t("Entries")}</h2>
         {inR.map((e) => (
           <article className="entry" key={e.id}>
-            <div className="meta"><span>{new Date(e.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>{e.loc?.name && <span>{e.loc.name}</span>}{[...areasOf(e)].map((a) => <span key={a} className="tag gold">{AREAS[a]}</span>)}</div>
+            <div className="meta"><span>{new Date(e.created_at).toLocaleTimeString(loc() || [], { hour: "2-digit", minute: "2-digit" })}</span>{e.loc?.name && <span>{e.loc.name}</span>}{[...areasOf(e)].map((a) => <span key={a} className="tag gold">{t(AREAS[a])}</span>)}</div>
             <div className="body">{curatedOf(e) || String(e.info?.summary || "") || e.body}</div>
           </article>
         ))}
       </>}
-      {inR.length === 0 && <div className="empty">Nothing recorded in this period.</div>}
+      {inR.length === 0 && <div className="empty">{t("Nothing recorded in this period.")}</div>}
     </section>
   );
 }

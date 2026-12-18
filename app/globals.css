@@ -2,7 +2,7 @@
 --disp:'Cormorant Garamond','Palatino Linotype',Georgia,serif;--serif:'Lora',Georgia,'Times New Roman',serif;--sans:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
 @media (prefers-color-scheme:dark){:root{--bg:#0e1220;--card:#151b2e;--ink:#ede7d8;--mut:#a39f94;--line:#2a3150;--acc:#d4af5f;--onacc:#14192a;--gold:#d4af5f;--soft:#1c2340;--hdr:#0a0e1a;--onhdr:#e9d8a8;--ok:#5fcf9c;--bad:#f28b82;--warn:#e0a24f}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans)}
+body{margin:0;background:var(--bg);color:var(--ink);font:.9375rem/1.6 var(--sans)}
 .wrap{max-width:780px;margin:0 auto;padding:0 18px 100px}
 header.bar{position:sticky;top:0;z-index:5;background:var(--hdr);border-bottom:2px solid var(--gold)}
 header.bar .in{max-width:780px;margin:0 auto;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -121,3 +121,11 @@ details[open] summary::after{content:"–"}
 select{border:1px solid var(--line);border-radius:999px;background:var(--card);min-height:38px;padding:6px 12px}
 
 .curated{margin:10px 0;padding:12px 14px;border-left:3px solid #b8923a;background:var(--soft)}.curated .report-body p{margin:.5em 0}
+
+html[data-font=modern]{--disp:'Inter',ui-sans-serif,system-ui,sans-serif;--serif:'Inter',ui-sans-serif,system-ui,sans-serif}
+html[data-font=readable]{--disp:'Atkinson Hyperlegible',Verdana,sans-serif;--serif:'Atkinson Hyperlegible',Verdana,sans-serif;--sans:'Atkinson Hyperlegible',Verdana,sans-serif}
+html[data-font=elegant]{--disp:'Playfair Display',Georgia,serif;--serif:'Merriweather',Georgia,serif}
+html[data-font=rounded]{--disp:'Nunito',ui-rounded,system-ui,sans-serif;--serif:'Nunito',ui-rounded,system-ui,sans-serif;--sans:'Nunito',ui-rounded,system-ui,sans-serif}
+html[data-size=l]{font-size:112.5%}html[data-size=xl]{font-size:125%}
+.settings{position:relative;display:inline-block}.spanel{position:absolute;right:0;top:110%;z-index:20;min-width:210px;display:grid;gap:10px;padding:14px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);font:.9rem var(--sans)}.spanel label{display:grid;gap:4px}
+.auth .settings{position:absolute;right:14px;top:12px}
