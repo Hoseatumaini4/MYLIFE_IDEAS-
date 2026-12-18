@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import { saveEntry } from "../lib/db";
+import { txt } from "../lib/schema";
 
 // One question at a time; the AI keeps asking until the record is complete.
 export default function Questions({ e, onDone }) {
   const [a, setA] = useState("");
-  const q = e.info?.questions?.[0];
+  const q = txt(e.info?.questions?.[0]);
   if (e.info?.stale) return <div className="qbox">Updating the curated record with your answer…</div>;
   if (!q || e.qdone) return null;
   async function next(answer) {

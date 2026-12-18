@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { sb } from '../lib/supabase';
 import { db, saveEntry, sync, ai, processPending, processInfo, processPlaces, patch, getLoc } from '../lib/db';
-import { CATS, AREAS, areasOf, curatedOf } from '../lib/schema';
+import { CATS, AREAS, areasOf, curatedOf, txt } from '../lib/schema';
 import TimeView from './TimeView';
 import Questions from './Questions';
 import Report from './Report';
@@ -259,8 +259,8 @@ export default function Home() {
                 </div>
                 <div className="filed"><span>Filed under</span>{[['day', 'Day'], ['session', 'Session'], ['4hours', '4 hours'], ['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']].map(([u]) => <button key={u} className="link" onClick={() => { setJump({ unit: u, at: new Date(e.created_at).getTime(), n: Date.now() }); setView('time'); }}>{u === 'day' ? new Date(e.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : u === 'session' ? bucket(u, e.created_at).label.split(' · ')[1].split(' ')[0] : u === '4hours' ? bucket(u, e.created_at).label.split(' ').pop() : bucket(u, e.created_at).label.replace('Week of ', 'Wk ')}</button>)}</div>
                 {e.kind === 'report' ? <Report title={'30-day analysis ' + dk(e.created_at)} text={e.body} /> : <Curated e={e} title={'Record ' + dk(e.created_at)} />}
-                {e.info?.summary && <p className="summary">{e.info.summary}</p>}
-                {e.info?.facts?.length > 0 && <ul className="facts">{e.info.facts.map((f, k) => <li key={k}>{f.fact}<span className="cat">{CATS[f.category]}</span></li>)}</ul>}
+                {e.info?.summary && <p className="summary">{txt(e.info.summary)}</p>}
+                {e.info?.facts?.length > 0 && <ul className="facts">{e.info.facts.map((f, k) => <li key={k}>{txt(f.fact)}<span className="cat">{CATS[f.category]}</span></li>)}</ul>}
                 {(e.loc || e.info?.where || e.info?.whom || e.info?.credentials || e.info?.ideology) && (
                   <dl className="info">
                     {(e.loc || e.info?.where) && <div><dt>Place</dt><dd>{e.loc ? (e.loc.name || "Locating…") : e.info.where}{e.loc && <><br /><a href={mapUrl(e.loc)} target="_blank" rel="noreferrer">{e.loc.lat}, {e.loc.lon} · Open map</a></>}</dd></div>}

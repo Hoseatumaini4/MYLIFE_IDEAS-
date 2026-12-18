@@ -4,7 +4,7 @@ import { db, saveEntry } from "../lib/db";
 import Questions from "./Questions";
 import Report from "./Report";
 import { UNITS, CHILD, bucket, shift } from "../lib/time";
-import { AREAS, areasOf, curatedOf } from "../lib/schema";
+import { AREAS, areasOf, curatedOf, txt } from "../lib/schema";
 
 const toInput = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
 const uname = (u) => UNITS.find((x) => x[0] === u)[1];
@@ -104,7 +104,7 @@ export default function TimeView({ everything, ai, jump, lang, setLang, kick }) 
           <select aria-label="Language" value={lang} onChange={(x) => setLang(x.target.value)}><option value="en">English</option><option value="sw">Kiswahili</option></select>
           <button onClick={rollup} disabled={busy}>{busy ? "Summarizing…" : "Summarize with AI"}</button>
         </div>
-        {pdoc?.info?.facts?.length > 0 && <ul className="facts">{pdoc.info.facts.map((f, k) => <li key={k}>{f.fact}</li>)}</ul>}
+        {pdoc?.info?.facts?.length > 0 && <ul className="facts">{pdoc.info.facts.map((f, k) => <li key={k}>{txt(f.fact)}</li>)}</ul>}
         {curatedOf(pdoc) && <div className="curated"><span className="meta">Curated record</span><Report title={`${uname(unit)} record: ${b.label}`} text={curatedOf(pdoc)} /></div>}
         {pdoc?.answers?.some((a) => a.a) && <details className="ainote"><summary>Your answers</summary><ul className="facts">{pdoc.answers.filter((a) => a.a).map((a, i) => <li key={i}><span><b>{String(a.q)}</b><br />{String(a.a)}</span></li>)}</ul></details>}
         {pdoc && <Questions key={pdoc.id} e={pdoc} onDone={kick} />}
