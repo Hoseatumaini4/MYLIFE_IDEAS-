@@ -119,3 +119,5 @@ details[open] summary::after{content:"–"}
 .stat{border-top:2px solid var(--gold)}
 .trow{padding:12px 16px}
 select{border:1px solid var(--line);border-radius:999px;background:var(--card);min-height:38px;padding:6px 12px}
+
+.curated{margin:10px 0;padding:12px 14px;border-left:3px solid #b8923a;background:var(--soft)}.curated .report-body p{margin:.5em 0}

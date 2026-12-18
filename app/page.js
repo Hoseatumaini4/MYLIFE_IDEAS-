@@ -7,6 +7,7 @@ import { CATS, AREAS, areasOf } from '../lib/schema';
 import TimeView from './TimeView';
 import Questions from './Questions';
 import Report from './Report';
+import Curated from './Curated';
 import { bucket } from '../lib/time';
 
 const filedAt = (t) => bucket('day', t).label + ' · ' + bucket('4hours', t).label.split(' ').pop();
@@ -121,7 +122,7 @@ export default function Home() {
   async function develop(e) {
     setBusy(e.id);
     try {
-      const t = await ai({ action: 'develop', lang: e.lang, text: e.body });
+      const t = await ai({ action: 'develop', lang: e.lang, text: e.info?.curated || e.body });
       await saveEntry({ ...e, ai: [...(e.ai || []), { kind: 'develop', text: t, at: new Date().toISOString() }] });
       kick();
     } catch (x) { alert(x.message); }
@@ -132,7 +133,7 @@ export default function Home() {
     try {
       const since = Date.now() - 30 * 864e5;
       const notes = all.filter((e) => e.kind !== 'report' && !e.pending && new Date(e.created_at) > since)
-        .map((e) => `[${e.created_at.slice(0, 16)}] ${e.body}`).join('\n\n');
+        .map((e) => `[${e.created_at.slice(0, 16)}] ${e.info?.curated || e.body}`).join('\n\n');
       if (!notes) throw new Error('No entries in the last 30 days.');
       const t = await ai({ action: 'analyze', lang, text: notes });
       await saveEntry({ body: t, lang, kind: 'report' });
@@ -257,7 +258,7 @@ export default function Home() {
                   {e.dirty && !e.pending ? <span className="warn">Not synced yet</span> : null}
                 </div>
                 <div className="filed"><span>Filed under</span>{[['day', 'Day'], ['session', 'Session'], ['4hours', '4 hours'], ['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']].map(([u]) => <button key={u} className="link" onClick={() => { setJump({ unit: u, at: new Date(e.created_at).getTime(), n: Date.now() }); setView('time'); }}>{u === 'day' ? new Date(e.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : u === 'session' ? bucket(u, e.created_at).label.split(' · ')[1].split(' ')[0] : u === '4hours' ? bucket(u, e.created_at).label.split(' ').pop() : bucket(u, e.created_at).label.replace('Week of ', 'Wk ')}</button>)}</div>
-                {e.kind === 'report' ? <Report title={'30-day analysis ' + dk(e.created_at)} text={e.body} /> : <div className="body">{e.body || '…'}</div>}
+                {e.kind === 'report' ? <Report title={'30-day analysis ' + dk(e.created_at)} text={e.body} /> : <Curated e={e} title={'Record ' + dk(e.created_at)} />}
                 {e.info?.summary && <p className="summary">{e.info.summary}</p>}
                 {e.info?.facts?.length > 0 && <ul className="facts">{e.info.facts.map((f, k) => <li key={k}>{f.fact}<span className="cat">{CATS[f.category]}</span></li>)}</ul>}
                 {(e.loc || e.info?.where || e.info?.whom || e.info?.credentials || e.info?.ideology) && (
@@ -282,7 +283,7 @@ export default function Home() {
           </section>
         ))}
         </>}
-        <p className="ver">Version 3 · time database</p>
+        <p className="ver">Version 4 · curated records</p>
       </main>
     </>
   );

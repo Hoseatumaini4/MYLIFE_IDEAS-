@@ -6,10 +6,11 @@ import { saveEntry } from "../lib/db";
 export default function Questions({ e, onDone }) {
   const [a, setA] = useState("");
   const q = e.info?.questions?.[0];
+  if (e.info?.stale) return <div className="qbox">Updating the curated record with your answer…</div>;
   if (!q || e.qdone) return null;
   async function next(answer) {
     const answers = answer ? [...(e.answers || []), { q, a: answer, at: new Date().toISOString() }] : e.answers || [];
-    await saveEntry({ ...e, answers, round: (e.round || 0) + 1, info: null, qdone: false });
+    await saveEntry({ ...e, answers, round: (e.round || 0) + 1, info: e.info ? { ...e.info, stale: true } : null, qdone: false });
     setA(""); onDone();
   }
   return (
