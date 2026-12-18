@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { sb } from '../lib/supabase';
 import { db, saveEntry, sync, ai, processPending, processInfo, processPlaces, patch, getLoc } from '../lib/db';
-import { CATS, AREAS, areasOf } from '../lib/schema';
+import { CATS, AREAS, areasOf, curatedOf } from '../lib/schema';
 import TimeView from './TimeView';
 import Questions from './Questions';
 import Report from './Report';
@@ -122,7 +122,7 @@ export default function Home() {
   async function develop(e) {
     setBusy(e.id);
     try {
-      const t = await ai({ action: 'develop', lang: e.lang, text: e.info?.curated || e.body });
+      const t = await ai({ action: 'develop', lang: e.lang, text: curatedOf(e) || e.body });
       await saveEntry({ ...e, ai: [...(e.ai || []), { kind: 'develop', text: t, at: new Date().toISOString() }] });
       kick();
     } catch (x) { alert(x.message); }
@@ -133,7 +133,7 @@ export default function Home() {
     try {
       const since = Date.now() - 30 * 864e5;
       const notes = all.filter((e) => e.kind !== 'report' && !e.pending && new Date(e.created_at) > since)
-        .map((e) => `[${e.created_at.slice(0, 16)}] ${e.info?.curated || e.body}`).join('\n\n');
+        .map((e) => `[${e.created_at.slice(0, 16)}] ${curatedOf(e) || e.body}`).join('\n\n');
       if (!notes) throw new Error('No entries in the last 30 days.');
       const t = await ai({ action: 'analyze', lang, text: notes });
       await saveEntry({ body: t, lang, kind: 'report' });

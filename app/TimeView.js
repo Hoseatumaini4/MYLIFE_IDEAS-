@@ -4,7 +4,7 @@ import { db, saveEntry } from "../lib/db";
 import Questions from "./Questions";
 import Report from "./Report";
 import { UNITS, CHILD, bucket, shift } from "../lib/time";
-import { AREAS, areasOf } from "../lib/schema";
+import { AREAS, areasOf, curatedOf } from "../lib/schema";
 
 const toInput = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
 const uname = (u) => UNITS.find((x) => x[0] === u)[1];
@@ -36,7 +36,7 @@ export default function TimeView({ everything, ai, jump, lang, setLang, kick }) 
   const inner = everything.filter((e) => e.kind === "period" && e.body && Number(e.pkey) >= b.s && Number(e.pkey) < b.e && e.id !== pdoc?.id
     && (bucket(e.unit, Number(e.pkey)).e <= b.e || (e.unit === "session" && b.e - b.s >= 828e5)));
   const text = [draft && `Details for ${b.label}: ${draft}`, ...inner.map((p) => `Details (${bucket(p.unit, Number(p.pkey)).label}): ${p.body}`),
-    ...inR.slice(-80).map((e) => `[${new Date(e.created_at).toLocaleString()}] ${e.loc?.name ? `(${e.loc.name}) ` : ""}${e.info?.curated || e.info?.summary || e.body}`)].filter(Boolean).join("\n\n").slice(0, 14000);
+    ...inR.slice(-80).map((e) => `[${new Date(e.created_at).toLocaleString()}] ${e.loc?.name ? `(${e.loc.name}) ` : ""}${curatedOf(e) || e.info?.summary || e.body}`)].filter(Boolean).join("\n\n").slice(0, 14000);
 
   async function save(extra = {}) {
     const changed = draft !== (pdoc?.body || "") ? { info: null, qdone: false } : {};
@@ -105,8 +105,8 @@ export default function TimeView({ everything, ai, jump, lang, setLang, kick }) 
           <button onClick={rollup} disabled={busy}>{busy ? "Summarizing…" : "Summarize with AI"}</button>
         </div>
         {pdoc?.info?.facts?.length > 0 && <ul className="facts">{pdoc.info.facts.map((f, k) => <li key={k}>{f.fact}</li>)}</ul>}
-        {pdoc?.info?.curated && <div className="curated"><span className="meta">Curated record</span><Report title={`${uname(unit)} record: ${b.label}`} text={pdoc.info.curated} /></div>}
-        {pdoc?.answers?.some((a) => a.a) && <details className="ainote"><summary>Your answers</summary><ul className="facts">{pdoc.answers.filter((a) => a.a).map((a, i) => <li key={i}><span><b>{a.q}</b><br />{a.a}</span></li>)}</ul></details>}
+        {curatedOf(pdoc) && <div className="curated"><span className="meta">Curated record</span><Report title={`${uname(unit)} record: ${b.label}`} text={curatedOf(pdoc)} /></div>}
+        {pdoc?.answers?.some((a) => a.a) && <details className="ainote"><summary>Your answers</summary><ul className="facts">{pdoc.answers.filter((a) => a.a).map((a, i) => <li key={i}><span><b>{String(a.q)}</b><br />{String(a.a)}</span></li>)}</ul></details>}
         {pdoc && <Questions key={pdoc.id} e={pdoc} onDone={kick} />}
         {pdoc?.ai?.[0] && <details className="ainote" open><summary>Cumulative summary, {new Date(pdoc.ai[0].at).toLocaleDateString()}</summary><Report title={`${uname(unit)} report: ${b.label}`} text={pdoc.ai[0].text} /></details>}
       </div>
@@ -124,7 +124,7 @@ export default function TimeView({ everything, ai, jump, lang, setLang, kick }) 
         {inR.map((e) => (
           <article className="entry" key={e.id}>
             <div className="meta"><span>{new Date(e.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>{e.loc?.name && <span>{e.loc.name}</span>}{[...areasOf(e)].map((a) => <span key={a} className="tag gold">{AREAS[a]}</span>)}</div>
-            <div className="body">{e.info?.curated || e.info?.summary || e.body}</div>
+            <div className="body">{curatedOf(e) || String(e.info?.summary || "") || e.body}</div>
           </article>
         ))}
       </>}
