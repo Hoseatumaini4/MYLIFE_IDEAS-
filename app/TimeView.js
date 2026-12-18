@@ -105,9 +105,7 @@ export default function TimeView({ everything, ai, jump, lang, setLang, kick }) 
           <button onClick={rollup} disabled={busy}>{busy ? "Summarizing…" : "Summarize with AI"}</button>
         </div>
         {pdoc?.info?.facts?.length > 0 && <ul className="facts">{pdoc.info.facts.map((f, k) => <li key={k}>{txt(f.fact)}</li>)}</ul>}
-        {curatedOf(pdoc) && <div className="curated"><span className="meta">Curated record</span><Report title={`${uname(unit)} record: ${b.label}`} text={curatedOf(pdoc)} /></div>}
-        {pdoc?.answers?.some((a) => a.a) && <details className="ainote"><summary>Your answers</summary><ul className="facts">{pdoc.answers.filter((a) => a.a).map((a, i) => <li key={i}><span><b>{String(a.q)}</b><br />{String(a.a)}</span></li>)}</ul></details>}
-        {pdoc && <Questions key={pdoc.id} e={pdoc} onDone={kick} />}
+                {pdoc && <Questions key={pdoc.id} e={pdoc} onDone={kick} />}
         {pdoc?.ai?.[0] && <details className="ainote" open><summary>Cumulative summary, {new Date(pdoc.ai[0].at).toLocaleDateString()}</summary><Report title={`${uname(unit)} report: ${b.label}`} text={pdoc.ai[0].text} /></details>}
       </div>
       {rows.length > 0 && <>
