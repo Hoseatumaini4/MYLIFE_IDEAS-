@@ -1,5 +1,5 @@
 import './globals.css';
-export const metadata = { title: 'MyLifeSeen', description: 'Your life, remembered in time.', manifest: '/manifest.json' };
+export const metadata = { title: 'MyLifeSeen', description: 'Your life, remembered in time.', manifest: '/manifest.json', icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' }, appleWebApp: { capable: true, title: 'MyLifeSeen', statusBarStyle: 'black-translucent' } };
 export const viewport = { themeColor: '#1a2342', width: 'device-width', initialScale: 1 };
 export default function RootLayout({ children }) {
   return (

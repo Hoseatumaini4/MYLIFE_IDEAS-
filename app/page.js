@@ -9,6 +9,8 @@ import Questions from './Questions';
 import Report from './Report';
 import Curated from './Curated';
 import Settings from './Settings';
+import AuthScreen from './AuthScreen';
+import Disclaimer from './Disclaimer';
 import { usePrefs } from '../lib/prefs';
 import { t, loc } from '../lib/i18n';
 import { bucket } from '../lib/time';
@@ -46,14 +48,15 @@ function dayLabel(k) {
 }
 const hhmm = (d) => new Date(d).toLocaleTimeString(loc() || [], { hour: '2-digit', minute: '2-digit' });
 
+// Read before the sign-in library clears the address, so a password-reset link is recognised.
+const REC_HASH = typeof window !== 'undefined' ? window.location.hash : '';
+
 export default function Home() {
   const [prefs, setPref] = usePrefs();
   const changePref = (k, v) => { setPref(k, v); if (k === 'ui') setLang(v); };
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
-  const [email, setEmail] = useState('');
-  const [pw, setPw] = useState('');
-  const [msg, setMsg] = useState('');
+  const [recovery, setRecovery] = useState(false);
   const [text, setText] = useState('');
   const [lang, setLang] = useState('en');
   const [rec, setRec] = useState(false);
@@ -74,6 +77,7 @@ export default function Home() {
 
   useEffect(() => {
     setStatus = setSt;
+    if (/type=recovery/.test(REC_HASH)) setRecovery(true);
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
     const cached = localStorage.getItem('uid');
     sb.auth.getSession().then(({ data }) => {
@@ -82,6 +86,7 @@ export default function Home() {
       setReady(true);
     });
     const { data: s } = sb.auth.onAuthStateChange((ev, ses) => {
+      if (ev === 'PASSWORD_RECOVERY') setRecovery(true);
       if (ses?.user) { localStorage.setItem('uid', ses.user.id); setUser(ses.user); }
       if (ev === 'SIGNED_OUT') { localStorage.removeItem('uid'); setUser(null); }
     });
@@ -92,13 +97,6 @@ export default function Home() {
   }, []);
   useEffect(() => { if (user?.id) kick(); }, [user?.id]);
 
-  async function auth(up) {
-    setMsg('');
-    const f = up ? sb.auth.signUp : sb.auth.signInWithPassword;
-    const { data, error } = await f.call(sb.auth, { email, password: pw });
-    if (error) return setMsg(error.message);
-    if (up && !data.session) setMsg(t('Check your email to confirm, then sign in.'));
-  }
   async function add() {
     if (!text.trim()) return;
     const e = await saveEntry({ body: text.trim(), lang });
@@ -166,24 +164,7 @@ export default function Home() {
   }
 
   if (!ready) return null;
-  if (!user) return (
-    <div className="auth">
-      <Settings prefs={prefs} set={changePref} />
-      <div className="welcome">
-        <h1>MyLifeSeen</h1>
-        <div className="rule" />
-        <p className="lead">{t('Your life, remembered in time.')}</p>
-        <p className="sub">{t('Speak or write freely. Your words are kept safe, organized by time, and ready to recall at any moment.')}</p>
-      </div>
-      <div className="card">
-        <p className="hint">{t('Welcome. Sign in, or create your private account.')}</p>
-        <p><input type="email" placeholder={t('Email')} aria-label={t('Email')} value={email} onChange={(e) => setEmail(e.target.value)} /></p>
-        <p><input type="password" placeholder={t('Password (8 or more characters)')} aria-label={t('Password')} value={pw} onChange={(e) => setPw(e.target.value)} /></p>
-        <div className="row"><button className="primary" onClick={() => auth(false)}>{t('Sign in')}</button><button onClick={() => auth(true)}>{t('Create account')}</button></div>
-        {msg && <p className="warn">{msg}</p>}
-      </div>
-    </div>
-  );
+  if (!user || recovery) return <AuthScreen prefs={prefs} set={changePref} recovery={recovery} onRecovered={() => setRecovery(false)} />;
 
   const notes = all.filter((e) => e.kind !== 'report');
   const days = new Set(notes.map((e) => dk(e.created_at)));
@@ -290,7 +271,7 @@ export default function Home() {
           </section>
         ))}
         </>}
-        <p className="ver">{t('Version 4 · curated records')}</p>
+        <p className="ver">{t('Version 4 · curated records')} · <Disclaimer /></p>
       </main>
     </>
   );

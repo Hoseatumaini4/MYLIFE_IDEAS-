@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { FONTS, SIZES } from "../lib/prefs";
 import { t } from "../lib/i18n";
+import { InstallButton } from "./Install";
 
 // Language, font and text size for the whole app.
 export default function Settings({ prefs, set }) {
@@ -20,6 +21,7 @@ export default function Settings({ prefs, set }) {
           <label>{t("Text size")}
             <select value={prefs.size} onChange={(e) => set("size", e.target.value)}>{SIZES.map(([k, n]) => <option key={k} value={k}>{t(n)}</option>)}</select>
           </label>
+          <InstallButton />
           <button className="link" onClick={() => setOpen(false)}>{t("Close")}</button>
         </div>
       )}
